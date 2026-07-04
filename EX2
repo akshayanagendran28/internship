@@ -1,0 +1,122 @@
+Step 1: Vulnerability Database
+
+Create vulnerabilities.json
+
+{
+  "Apache/2.2": "Outdated Apache version. Upgrade to Apache 2.4+",
+  "OpenSSH_5": "Old SSH version detected. Upgrade recommended.",
+  "vsFTPd 2.3.4": "Known vulnerable FTP version."
+}
+==========================================================
+Step 2: Python Scanner
+
+Create scanner.py
+
+import socket
+import json
+from datetime import datetime
+
+# Common ports
+PORTS = [21, 22, 23, 25, 53, 80, 110, 143, 443, 3306]
+
+def load_vulnerabilities():
+    with open("vulnerabilities.json", "r") as f:
+        return json.load(f)
+
+def scan_port(host, port):
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(1)
+
+        result = sock.connect_ex((host, port))
+
+        if result == 0:
+            try:
+                banner = ""
+                sock.send(b"HEAD / HTTP/1.0\r\n\r\n")
+                banner = sock.recv(1024).decode(errors="ignore")
+            except:
+                banner = "Unknown Service"
+
+            return True, banner
+
+        return False, None
+
+    except:
+        return False, None
+
+    finally:
+        sock.close()
+
+def generate_report(host, findings):
+    filename = "report.txt"
+
+    with open(filename, "w") as f:
+        f.write("=== Vulnerability Scan Report ===\n")
+        f.write(f"Target: {host}\n")
+        f.write(f"Date: {datetime.now()}\n\n")
+
+        for item in findings:
+            f.write(f"Port: {item['port']}\n")
+            f.write(f"Banner: {item['banner']}\n")
+
+            if item["vulnerability"]:
+                f.write(f"Vulnerability: {item['vulnerability']}\n")
+
+            f.write("-" * 40 + "\n")
+
+    print(f"Report saved as {filename}")
+
+def main():
+    host = input("Enter target IP or hostname: ")
+
+    vulnerabilities = load_vulnerabilities()
+    findings = []
+
+    print(f"\nScanning {host}...\n")
+
+    for port in PORTS:
+        open_port, banner = scan_port(host, port)
+
+        if open_port:
+            vuln = None
+
+            for signature, description in vulnerabilities.items():
+                if signature.lower() in banner.lower():
+                    vuln = description
+
+            findings.append({
+                "port": port,
+                "banner": banner.strip(),
+                "vulnerability": vuln
+            })
+
+            print(f"[+] Port {port} OPEN")
+
+    generate_report(host, findings)
+
+if __name__ == "__main__":
+    main()
+==============================================================================================
+Sample Output
+Scanning 192.168.1.10...
+
+[+] Port 22 OPEN
+[+] Port 80 OPEN
+
+Report saved as report.txt
+Generated Report
+=== Vulnerability Scan Report ===
+Target: 192.168.1.10
+
+Port: 22
+Banner: OpenSSH_5.3
+Vulnerability: Old SSH version detected. Upgrade recommended.
+
+----------------------------------------
+
+Port: 80
+Banner: Apache/2.2.22
+Vulnerability: Outdated Apache version. Upgrade to Apache 2.4+
+
+----------------------------------------
